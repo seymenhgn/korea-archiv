@@ -1,13 +1,50 @@
 'use strict';
 const $=id=>document.getElementById(id);
-function route(){
- const page=[...document.querySelectorAll('main section')].find(s=>'#'+s.id===location.hash)||$('quelle');
- document.querySelectorAll('main section').forEach(s=>s.hidden=s!==page);
- document.querySelectorAll('nav a').forEach(a=>a.hash==='#'+page.id?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current'));
- window.scrollTo(0,0);
+const reduce=matchMedia('(prefers-reduced-motion: reduce)');
+const sections=[...document.querySelectorAll('main section')];
+const steps=[...document.querySelectorAll('.steps>div')];
+const stage=document.querySelector('.stage'),ticks=document.querySelector('.ticks');
+let current=-1,chapter='',queued=false;
+function enter(el){
+ if(!reduce.matches)el.animate([{opacity:.25,transform:'translateY(14px)'},{opacity:1,transform:'none'}],{duration:420,easing:'ease-out'});
 }
-window.addEventListener('hashchange',route);
-route();
+steps.forEach((s,i)=>{
+ const b=document.createElement('button');b.textContent='0'+(i+1);
+ b.setAttribute('aria-label','Zur Passage '+(i+1));b.onclick=()=>{
+ const sticky=getComputedStyle(stage.parentElement).position==='sticky';
+ const offset=document.querySelector('header').offsetHeight+(sticky&&innerWidth<=850?stage.parentElement.offsetHeight:0);
+ window.scrollBy({top:s.getBoundingClientRect().top-offset-Math.max(0,(innerHeight-offset-s.offsetHeight)/2)});
+};
+ ticks.append(b);
+});
+function updateScroll(){
+ queued=false;
+ const head=document.querySelector('header').offsetHeight;
+ document.documentElement.style.setProperty('--top',head+'px');
+ const id=sections.filter(s=>s.getBoundingClientRect().top<=head+75).at(-1)?.id||'quelle';
+ if(id!==chapter){
+ chapter=id;
+ document.querySelectorAll('nav a').forEach(a=>a.hash==='#'+id?a.setAttribute('aria-current','location'):a.removeAttribute('aria-current'));
+ }
+ $('progress').style.transform='scaleX('+scrollY/Math.max(1,document.documentElement.scrollHeight-innerHeight)+')';
+ const target=innerWidth<=850&&innerHeight>630?Math.min(innerHeight*.76,head+stage.parentElement.offsetHeight+110):innerHeight*.49;
+ const i=Math.max(0,steps.filter(s=>s.getBoundingClientRect().top<target).length-1);
+ if(i!==current){
+ current=i;
+ steps.forEach((s,n)=>{s.classList.toggle('active',n===i);ticks.children[n].setAttribute('aria-pressed',n===i)});
+ stage.classList.toggle('guest',i>=2);
+ $('phrase').firstElementChild.textContent='„'+steps[i].dataset.tr+'“';
+ $('phrase').lastElementChild.textContent=steps[i].dataset.de;
+ enter($('phrase'));
+ }
+}
+function schedule(){if(!queued){requestAnimationFrame(updateScroll);queued=true}}
+window.addEventListener('scroll',schedule,{passive:true});window.addEventListener('resize',schedule);
+updateScroll();
+const observer=new IntersectionObserver(entries=>entries.forEach(e=>{
+ if(e.isIntersecting){enter(e.target);observer.unobserve(e.target)}
+}),{threshold:.04});
+document.querySelectorAll('article,.facts,section>h2,.spread,.reader').forEach(el=>observer.observe(el));
 $('enlarge').onclick=()=>document.querySelector('dialog').showModal();
 $('close').onclick=()=>document.querySelector('dialog').close();
 function choose(id,fn){
@@ -31,6 +68,7 @@ choose('texts',i=>{
  const [kind,quote,translation,url,focus,reading,question]=readings[i];
  for(const [k,v] of Object.entries({kind,quote,translation:'Arbeitsübersetzung: '+translation,focus,reading,question}))$(k).textContent=v;
  $('reference').href=url;
+ enter($('quote').closest('.spread'));
 });
 document.querySelectorAll('#quiz button').forEach((b,i)=>b.onclick=()=>{
  $('feedback').textContent=['Dafür bräuchten wir Aussagen beider Seiten. Die geschilderte Hilfe allein verrät wenig über die Gefühle der Familie.','Das trägt der Beleg. Für die Deutung als Brüderlichkeit wären weitere Hinweise auf Wortwahl, Sprecher und Adressaten nötig.','Prüfe, ob die Soldaten selbst zu Wort kommen. Der Erzähler könnte ihr Handeln auch erst im Rückblick so deuten.'][i];
@@ -47,14 +85,68 @@ stops.forEach(([x,y,name,,,dx,dy],i)=>{
  const b=document.createElement('button');b.textContent=name;$('ports').append(b);
  $('dots').insertAdjacentHTML('beforeend','<g transform="translate('+x+' '+y+')"><circle r="8" stroke="white" stroke-width="2"/><text x="'+dx+'" y="'+dy+'">'+name+'</text></g>');
 });
-const station=choose('ports',i=>{
+let autoplay=false,leg=0,frame,delay,position=0;
+const course=$('course'),trail=$('trail');
+trail.setAttribute('d',course.getAttribute('d'));
+const length=course.getTotalLength();
+const lengths=stops.map(([x,y],i)=>{
+ if(i===0)return 0;
+ if(i===5)return length;
+ let best=Infinity,at=0;
+ for(let d=0;d<=length;d+=.5){
+ const p=course.getPointAtLength(d),dist=(x-p.x)**2+(y-p.y)**2;
+ if(dist<best){best=dist;at=d}
+ }
+ return at;
+});
+function draw(v){
+ position=v;
+ const a=Math.min(4,Math.floor(v)),d=lengths[a]+(lengths[a+1]-lengths[a])*(v-a);
+ const point=course.getPointAtLength(d);
+ trail.style.strokeDasharray=d+' '+(length+1);
+ $('traveller').setAttribute('cx',point.x);$('traveller').setAttribute('cy',point.y);
+ $('scrub').value=Math.round(v*100);
+ $('scrub').setAttribute('aria-valuetext',stops[Math.round(v)][2]);
+}
+function pause(){
+ autoplay=false;cancelAnimationFrame(frame);clearTimeout(delay);
+ $('play').textContent=position>=5?'↺ Erneut abspielen':'▶ Reise starten';
+}
+function travel(i){
+ cancelAnimationFrame(frame);clearTimeout(delay);
+ const from=position,start=performance.now(),duration=reduce.matches?0:autoplay?2100:850;
+ function step(now){
+ const t=duration?Math.min(1,Math.max(0,(now-start)/duration)):1;
+ draw(from+(i-from)*t*t*(3-2*t));
+ if(t<1){frame=requestAnimationFrame(step);return}
+ showStop(i);
+ if(autoplay&&i<5)delay=setTimeout(()=>travel(i+1),3200);
+ else pause();
+ }
+ step(start);
+}
+function station(i){pause();travel(i)}
+function showStop(i){
+ leg=i;
+ [...$('ports').children].forEach((b,j)=>b.setAttribute('aria-pressed',j===i));
+ enter($('port').parentElement);
  const [,,name,location,prompt]=stops[i];
  $('count').textContent='Station '+(i+1)+' / '+stops.length;
  $('port').textContent=name;$('location').textContent=location;$('prompt').textContent=prompt;
  [...$('dots').children].forEach((g,j)=>{g.querySelector('circle').setAttribute('fill',i===j?'#ac392b':'#183540');g.onclick=()=>station(j)});
  $('prev').disabled=i===0;$('prev').onclick=()=>station(i-1);
  $('next').textContent=i===stops.length-1?'Zum Start ↺':'Weiter →';$('next').onclick=()=>station((i+1)%stops.length);
-});
+}
+[...$('ports').children].forEach((b,i)=>b.onclick=()=>station(i));
+draw(0);showStop(0);
+$('play').onclick=()=>{
+ if(autoplay){pause();showStop(Math.round(position));return}
+ if(position>=5){draw(0);showStop(0)}
+ autoplay=true;$('play').textContent='Ⅱ Pause';travel(Math.floor(position)+1);
+};
+$('scrub').oninput=e=>{pause();draw(+e.target.value/100);if(leg!==Math.round(position))showStop(Math.round(position))};
+new IntersectionObserver(([entry])=>{if(!entry.isIntersecting&&autoplay)pause()}).observe($('sea'));
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&autoplay)pause()});
 let files=[],index=0,zoom=100,url;
 function view(){
  if(url)URL.revokeObjectURL(url);
