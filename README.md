@@ -1,7 +1,7 @@
-# Türkei / Korea
+# Wer wollte diesen Krieg?
 
-**[Webseite öffnen](https://seymenhgn.github.io/korea-archiv/)**
+[Interaktive Quellenstudie öffnen](https://seymenhgn.github.io/korea-archiv/)
 
-Interaktive Quellenstudie zu Tahsin Yazıcıs Korea-Memoiren (1963). Die Untersuchung des Buchtexts steht noch aus. Quellenangaben und Hinweise zu den Rechten finden sich unter [Projekt](https://seymenhgn.github.io/korea-archiv/#projekt).
+Der Erste Weltkrieg im amerikanischen Schulbuch *A School History of the Great War* (1918). 17 Episoden in Zeit- und Buchfolge, eine Gegenprobe zur Julikrise und eine quantitative Analyse der fünf Jahreskapitel. Quellen und methodische Grenzen stehen auf der Webseite.
 
-Dieses Repository enthält keine Buchscans. Eigene Dateien im Leseraum werden lokal verarbeitet.
+[Archiv des ersten Versuchs · Türkei / Korea](https://seymenhgn.github.io/korea-archiv/old/)
